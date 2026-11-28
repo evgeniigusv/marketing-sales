@@ -9,22 +9,16 @@ on:
         required: true
         type: string
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
 concurrency:
   group: github-pages
   cancel-in-progress: false
 
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+    timeout-minutes: 4
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - name: Download and verify the encrypted snapshot
@@ -35,9 +29,32 @@ jobs:
           [[ "$DIGEST" =~ ^[a-f0-9]{64}$ ]]
           gh release download pages-feed --repo "$GITHUB_REPOSITORY" --pattern report.enc --output site/report.enc
           printf '%s  site/report.enc\n' "$DIGEST" | sha256sum --check
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: site
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Wait for the uploaded artifact to be visible
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for wait in 1 2 3 4 5 6; do
+            if [[ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '[.artifacts[] | select(.name == "github-pages" and (.expired | not))] | length')" == 1 ]]; then
+              exit 0
+            fi
+            sleep "$wait"
+          done
+          exit 1
       - id: deploy
         uses: actions/deploy-pages@v4
