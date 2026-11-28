@@ -1,0 +1,43 @@
+name: Publish protected viewer
+run-name: Pages ${{ inputs.digest }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      digest:
+        description: "SHA-256 of the encrypted report"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify the encrypted snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ inputs.digest }}
+        run: |
+          [[ "$DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          gh release download pages-feed --repo "$GITHUB_REPOSITORY" --pattern report.enc --output site/report.enc
+          printf '%s  site/report.enc\n' "$DIGEST" | sha256sum --check
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
