@@ -38,5 +38,8 @@ if (!valid) {
   addEventListener('message', event => {
     if (event.source === frame.contentWindow && event.data === 'marketing-refresh') openReport();
   });
+  if (new URLSearchParams(location.search).get('tab') === 'results') {
+    frame.addEventListener('load', () => frame.contentWindow.postMessage('marketing-open-results', '*'));
+  }
   openReport();
 }
